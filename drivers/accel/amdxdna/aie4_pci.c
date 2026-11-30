@@ -175,10 +175,21 @@ MODULE_PARM_DESC(fw_reload_steps, "XXX: probe reload steps to run (0 = no reload
  * so the PSP never releases the TMR of running firmware. Stop at the first
  * failure and leave the device alone, so dmesg shows the failing step.
  */
+/* XXX: test only. Wait this long after the firmware is alive before the reload. */
+static int fw_reload_delay_ms;
+module_param(fw_reload_delay_ms, int, 0444);
+MODULE_PARM_DESC(fw_reload_delay_ms, "XXX: wait before the probe reload, in ms");
+
 static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 {
 	struct amdxdna_dev *xdna = ndev->aie.xdna;
 	int ret;
+
+	if (fw_reload_delay_ms > 0) {
+		XDNA_INFO(xdna, "XXX reload: wait %d ms after firmware alive",
+			  fw_reload_delay_ms);
+		msleep(fw_reload_delay_ms);
+	}
 
 	AIE4_RELOAD_STEP(xdna, 1, "SMU POWER_OFF");
 	ret = aie_smu_fini(ndev->aie.smu_hdl);
