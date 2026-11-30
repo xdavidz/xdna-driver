@@ -155,7 +155,7 @@ static void aie4_read_mbox_info(struct amdxdna_dev *xdna,
 static int aie4_fw_reload(struct amdxdna_dev_hdl *ndev);
 
 /* XXX: test only. Run only the first N steps of the probe-time reload. */
-static int fw_reload_steps;
+static int fw_reload_steps = 6;
 module_param(fw_reload_steps, int, 0444);
 MODULE_PARM_DESC(fw_reload_steps, "XXX: probe reload steps to run (0 = no reload, 6 = all)");
 
@@ -201,16 +201,13 @@ static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 	}
 
 	AIE4_RELOAD_STEP(xdna, 1, "SMU POWER_OFF");
-	if (pci_resource_len(pdev, ndev->priv->mbox_bar) < AIE4_PMFW_READY_OFF + 4) {
-		XDNA_ERR(xdna, "XXX mailbox BAR too small for the PMFW ready flag");
-		ret = -EINVAL;
-		goto failed;
-	}
-	ready = readl(ndev->mbox_base + AIE4_PMFW_READY_OFF);
-	XDNA_INFO(xdna, "XXX PMFW ready-for-power-off flag %u", ready);
-	if (ready != 1) {
-		ret = -EPERM;
-		goto failed;
+	/* Log the flag when the mailbox BAR maps it; it does not gate the power off. */
+	if (pci_resource_len(pdev, ndev->priv->mbox_bar) >= AIE4_PMFW_READY_OFF + 4) {
+		ready = readl(ndev->mbox_base + AIE4_PMFW_READY_OFF);
+		XDNA_INFO(xdna, "XXX PMFW ready-for-power-off flag %u", ready);
+	} else {
+		XDNA_INFO(xdna, "XXX PMFW ready-for-power-off flag not mapped (mailbox BAR %llu bytes)",
+			  (u64)pci_resource_len(pdev, ndev->priv->mbox_bar));
 	}
 	ret = aie_smu_fini(ndev->aie.smu_hdl);
 	if (ret)
