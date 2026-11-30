@@ -154,6 +154,52 @@ static void aie4_read_mbox_info(struct amdxdna_dev *xdna,
 
 static int aie4_fw_reload(struct amdxdna_dev_hdl *ndev);
 
+/* XXX: test only. Run only the first N steps of the probe-time reload. */
+static int fw_reload_steps;
+module_param(fw_reload_steps, int, 0444);
+MODULE_PARM_DESC(fw_reload_steps, "XXX: probe reload steps to run (0 = no reload, 6 = all)");
+
+#define AIE4_RELOAD_STEP(xdna, n, what)						\
+	do {									\
+		if (fw_reload_steps < (n)) {					\
+			XDNA_INFO(xdna, "XXX reload: stop before step %d", n);	\
+			return -ECANCELED;					\
+		}								\
+		XDNA_INFO(xdna, "XXX reload step %d: %s", n, what);		\
+		msleep(200);							\
+	} while (0)
+
+/* XXX: test only. aie4_fw_reload() split into steps, with a marker before each. */
+static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
+{
+	struct amdxdna_dev *xdna = ndev->aie.xdna;
+	int ret;
+
+	AIE4_RELOAD_STEP(xdna, 1, "PSP RELEASE_TMR");
+	aie_psp_stop(ndev->aie.psp_hdl);
+
+	AIE4_RELOAD_STEP(xdna, 2, "SMU POWER_OFF");
+	aie_smu_fini(ndev->aie.smu_hdl);
+
+	AIE4_RELOAD_STEP(xdna, 3, "clear alive");
+	aie4_fw_clear_alive(xdna);
+
+	AIE4_RELOAD_STEP(xdna, 4, "SMU POWER_OFF + POWER_ON");
+	ret = aie_smu_init(ndev->aie.smu_hdl);
+	if (ret)
+		return ret;
+
+	AIE4_RELOAD_STEP(xdna, 5, "PSP VALIDATE + VALIDATE_CERT + START");
+	ret = aie_psp_start(ndev->aie.psp_hdl);
+	if (ret)
+		return ret;
+
+	AIE4_RELOAD_STEP(xdna, 6, "wait for alive");
+	ret = aie4_fw_is_alive(xdna);
+	XDNA_INFO(xdna, "XXX reload done, ret %d", ret);
+	return ret;
+}
+
 static int aie4_mailbox_info(struct amdxdna_dev *xdna,
 			     struct mailbox_info *mbox_info)
 {
@@ -181,12 +227,8 @@ static int aie4_mailbox_info(struct amdxdna_dev *xdna,
 	 * then read the mailbox info of the reloaded firmware. A VF has no
 	 * PSP and does not own the firmware.
 	 */
-	if (aie->psp_hdl) {
-		ret = aie4_fw_reload(xdna->dev_handle);
-		if (ret)
-			return ret;
-
-		ret = aie4_fw_is_alive(xdna);
+	if (aie->psp_hdl && fw_reload_steps) {
+		ret = aie4_fw_reload_steps(xdna->dev_handle);
 		if (ret)
 			return ret;
 
