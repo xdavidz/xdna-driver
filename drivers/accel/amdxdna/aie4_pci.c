@@ -175,6 +175,13 @@ MODULE_PARM_DESC(fw_reload_steps, "XXX: probe reload steps to run (0 = no reload
  * so the PSP never releases the TMR of running firmware. Stop at the first
  * failure and leave the device alone, so dmesg shows the failing step.
  */
+/*
+ * XXX: test only. Firmware tells PMFW in MPIPU_C2PMSG_112 whether the NPU
+ * may be powered off (1) or not (0). Its host alias is in the mailbox BAR,
+ * which starts at MPIPU_C2PMSG_64_ALIAS.
+ */
+#define AIE4_PMFW_READY_OFF	(0x30C0004 - 0x30A0000)
+
 /* XXX: test only. Wait this long after the firmware is alive before the reload. */
 static int fw_reload_delay_ms;
 module_param(fw_reload_delay_ms, int, 0444);
@@ -183,6 +190,8 @@ MODULE_PARM_DESC(fw_reload_delay_ms, "XXX: wait before the probe reload, in ms")
 static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 {
 	struct amdxdna_dev *xdna = ndev->aie.xdna;
+	struct pci_dev *pdev = to_pci_dev(xdna->ddev.dev);
+	u32 ready;
 	int ret;
 
 	if (fw_reload_delay_ms > 0) {
@@ -192,6 +201,17 @@ static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 	}
 
 	AIE4_RELOAD_STEP(xdna, 1, "SMU POWER_OFF");
+	if (pci_resource_len(pdev, ndev->priv->mbox_bar) < AIE4_PMFW_READY_OFF + 4) {
+		XDNA_ERR(xdna, "XXX mailbox BAR too small for the PMFW ready flag");
+		ret = -EINVAL;
+		goto failed;
+	}
+	ready = readl(ndev->mbox_base + AIE4_PMFW_READY_OFF);
+	XDNA_INFO(xdna, "XXX PMFW ready-for-power-off flag %u", ready);
+	if (ready != 1) {
+		ret = -EPERM;
+		goto failed;
+	}
 	ret = aie_smu_fini(ndev->aie.smu_hdl);
 	if (ret)
 		goto failed;
