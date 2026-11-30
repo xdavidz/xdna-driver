@@ -152,6 +152,8 @@ static void aie4_read_mbox_info(struct amdxdna_dev *xdna,
 		dst[i] = readl(&src[i]);
 }
 
+static int aie4_fw_reload(struct amdxdna_dev_hdl *ndev);
+
 static int aie4_mailbox_info(struct amdxdna_dev *xdna,
 			     struct mailbox_info *mbox_info)
 {
@@ -168,11 +170,30 @@ static int aie4_mailbox_info(struct amdxdna_dev *xdna,
 	aie->fw_prot_minor = mbox_info->protocol_minor;
 
 	ret = aie_check_protocol(aie);
-	if (ret)
+	if (ret) {
 		XDNA_ERR(xdna, "mailbox major.minor %d.%d is not supported",
 			 mbox_info->protocol_major, mbox_info->protocol_minor);
+		return ret;
+	}
 
-	return ret;
+	/*
+	 * XXX: test only. Always reload the firmware after the version check,
+	 * then read the mailbox info of the reloaded firmware. A VF has no
+	 * PSP and does not own the firmware.
+	 */
+	if (aie->psp_hdl) {
+		ret = aie4_fw_reload(xdna->dev_handle);
+		if (ret)
+			return ret;
+
+		ret = aie4_fw_is_alive(xdna);
+		if (ret)
+			return ret;
+
+		aie4_read_mbox_info(xdna, mbox_info);
+	}
+
+	return 0;
 }
 
 static void aie4_mailbox_fini(struct amdxdna_dev_hdl *ndev)
