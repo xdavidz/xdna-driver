@@ -225,13 +225,13 @@ void amdxdna_free_msg_buff(struct amdxdna_msg_buf_hdl *hdl);
 struct psp_device *aiem_psp_create(struct drm_device *ddev, struct psp_config *conf);
 void aiem_psp_destroy(struct psp_device *psp);
 int aie_psp_start(struct psp_device *psp);
-void aie_psp_stop(struct psp_device *psp);
+int aie_psp_stop(struct psp_device *psp);
 int aie_psp_waitmode_poll(struct psp_device *psp);
 
 /* aie_smu.c */
 struct smu_device *aiem_smu_create(struct drm_device *ddev, struct smu_config *conf);
 int aie_smu_init(struct smu_device *smu);
-void aie_smu_fini(struct smu_device *smu);
+int aie_smu_fini(struct smu_device *smu);
 int aie_smu_set_clocks(struct smu_device *smu, u32 *npuclk, u32 *hclk);
 int aie_smu_set_dpm(struct smu_device *smu, u32 dpm_level);
 

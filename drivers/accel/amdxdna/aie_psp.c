@@ -112,7 +112,7 @@ int aie_psp_waitmode_poll(struct psp_device *psp)
 	return ret;
 }
 
-void aie_psp_stop(struct psp_device *psp)
+int aie_psp_stop(struct psp_device *psp)
 {
 	u32 reg_vals[PSP_NUM_IN_REGS];
 	int ret;
@@ -122,6 +122,7 @@ void aie_psp_stop(struct psp_device *psp)
 	ret = psp_exec(psp, reg_vals);
 	if (ret)
 		drm_err(psp->ddev, "release tmr failed, ret %d", ret);
+	return ret;
 }
 
 static int psp_validate_fw(struct psp_device *psp, u8 cmd, u64 paddr, u32 buf_sz)

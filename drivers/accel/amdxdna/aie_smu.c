@@ -93,13 +93,14 @@ int aie_smu_init(struct smu_device *smu)
 	return 0;
 }
 
-void aie_smu_fini(struct smu_device *smu)
+int aie_smu_fini(struct smu_device *smu)
 {
 	int ret;
 
 	ret = aie_smu_exec(smu, AIE_SMU_POWER_OFF, 0, NULL);
 	if (ret)
 		drm_err(smu->ddev, "Power off failed, ret %d", ret);
+	return ret;
 }
 
 int aie_smu_set_clocks(struct smu_device *smu, u32 *npuclk, u32 *hclk)

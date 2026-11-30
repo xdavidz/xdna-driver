@@ -169,17 +169,26 @@ MODULE_PARM_DESC(fw_reload_steps, "XXX: probe reload steps to run (0 = no reload
 		msleep(200);							\
 	} while (0)
 
-/* XXX: test only. aie4_fw_reload() split into steps, with a marker before each. */
+/*
+ * XXX: test only. Probe-time reload split into steps. Without a SUSPEND the
+ * NPU is powered off first, as PMFW allows until the first driver message,
+ * so the PSP never releases the TMR of running firmware. Stop at the first
+ * failure and leave the device alone, so dmesg shows the failing step.
+ */
 static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 {
 	struct amdxdna_dev *xdna = ndev->aie.xdna;
 	int ret;
 
-	AIE4_RELOAD_STEP(xdna, 1, "PSP RELEASE_TMR");
-	aie_psp_stop(ndev->aie.psp_hdl);
+	AIE4_RELOAD_STEP(xdna, 1, "SMU POWER_OFF");
+	ret = aie_smu_fini(ndev->aie.smu_hdl);
+	if (ret)
+		goto failed;
 
-	AIE4_RELOAD_STEP(xdna, 2, "SMU POWER_OFF");
-	aie_smu_fini(ndev->aie.smu_hdl);
+	AIE4_RELOAD_STEP(xdna, 2, "PSP RELEASE_TMR");
+	ret = aie_psp_stop(ndev->aie.psp_hdl);
+	if (ret)
+		goto failed;
 
 	AIE4_RELOAD_STEP(xdna, 3, "clear alive");
 	aie4_fw_clear_alive(xdna);
@@ -187,17 +196,26 @@ static int aie4_fw_reload_steps(struct amdxdna_dev_hdl *ndev)
 	AIE4_RELOAD_STEP(xdna, 4, "SMU POWER_OFF + POWER_ON");
 	ret = aie_smu_init(ndev->aie.smu_hdl);
 	if (ret)
-		return ret;
+		goto failed;
 
 	AIE4_RELOAD_STEP(xdna, 5, "PSP VALIDATE + VALIDATE_CERT + START");
 	ret = aie_psp_start(ndev->aie.psp_hdl);
 	if (ret)
-		return ret;
+		goto failed;
 
 	AIE4_RELOAD_STEP(xdna, 6, "wait for alive");
 	ret = aie4_fw_is_alive(xdna);
-	XDNA_INFO(xdna, "XXX reload done, ret %d", ret);
-	return ret;
+	if (ret)
+		goto failed;
+
+	XDNA_INFO(xdna, "XXX reload done");
+	return 0;
+
+failed:
+	/* No PSP or SMU access after this; the probe fails without fw_unload. */
+	XDNA_ERR(xdna, "XXX reload failed, ret %d; device left as is, reboot before the next load",
+		 ret);
+	return -EIO;
 }
 
 static int aie4_mailbox_info(struct amdxdna_dev *xdna,
